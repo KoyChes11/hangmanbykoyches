@@ -1,0 +1,183 @@
+import React, { useState, useEffect, useCallback } from 'react';
+
+// MVP Requirement: Predefined list of basic English words
+const WORD_LIST = [
+  "APPLE", "TRAIN", "HOUSE", "BEACH", "WORLD", 
+  "SMILE", "CLOUD", "BREAD", "PLANT", "CHAIR",
+  "RIVER", "STONE", "WATER", "MUSIC", "LIGHT"
+];
+
+const MAX_LIVES = 6;
+
+export default function App() {
+  // Game State
+  const [targetWord, setTargetWord] = useState("");
+  const [guessedLetters, setGuessedLetters] = useState(new Set());
+  const [gameStatus, setGameStatus] = useState("playing"); // 'playing', 'won', 'lost'
+
+  // Initialize game on load
+  useEffect(() => {
+    startNewGame();
+  }, []);
+
+  // MVP Feature: Word Selection
+  const startNewGame = () => {
+    const randomWord = WORD_LIST[Math.floor(Math.random() * WORD_LIST.length)];
+    setTargetWord(randomWord);
+    setGuessedLetters(new Set());
+    setGameStatus("playing");
+  };
+
+  // Derived State (calculated on the fly to ensure consistency)
+  const wrongGuesses = Array.from(guessedLetters).filter(
+    letter => !targetWord.includes(letter)
+  ).length;
+
+  const remainingLives = MAX_LIVES - wrongGuesses;
+
+  // MVP Feature: Game Logic & Input Validation
+  const handleGuess = useCallback((letter) => {
+    // 1. Check if game is active
+    if (gameStatus !== "playing") return;
+
+    const upperLetter = letter.toUpperCase();
+
+    // 2. Input Validation: Check if already guessed
+    if (guessedLetters.has(upperLetter)) return;
+
+    // Update guessed letters
+    const newGuessed = new Set(guessedLetters);
+    newGuessed.add(upperLetter);
+    setGuessedLetters(newGuessed);
+
+    // 3. Check Win/Loss Conditions
+    const isWrong = !targetWord.includes(upperLetter);
+    
+    // Check Loss
+    if (isWrong && (wrongGuesses + 1) >= MAX_LIVES) {
+      setGameStatus("lost");
+    } 
+    // Check Win (Check if all letters in target are in the new guessed set)
+    else {
+      const isWin = targetWord.split('').every(l => newGuessed.has(l));
+      if (isWin) setGameStatus("won");
+    }
+  }, [gameStatus, guessedLetters, targetWord, wrongGuesses]);
+
+  // Handle Physical Keyboard Input
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      const char = e.key;
+      // MVP Requirement: Only accept alphabetic characters
+      if (/^[a-zA-Z]$/.test(char)) {
+        handleGuess(char);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [handleGuess]);
+
+  // --- Render Helpers ---
+
+  // MVP Feature: Display masked word
+  const renderWord = () => {
+    return (
+      <div className="flex justify-center gap-3 my-8 flex-wrap">
+        {targetWord.split('').map((letter, index) => {
+          const isRevealed = gameStatus === "lost" || guessedLetters.has(letter);
+          return (
+            <span 
+              key={index} 
+              className={`text-4xl font-mono border-b-4 border-slate-700 w-12 text-center pb-2 transition-colors
+                ${isRevealed ? "text-slate-800" : "text-transparent"}
+                ${gameStatus === "lost" && !guessedLetters.has(letter) ? "text-red-500" : ""}
+              `}
+            >
+              {isRevealed ? letter : "_"}
+            </span>
+          );
+        })}
+      </div>
+    );
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-4 font-sans text-slate-800">
+      
+      {/* Header */}
+      <div className="w-full max-w-lg bg-white rounded-xl shadow-lg overflow-hidden border border-slate-200">
+        <div className="bg-slate-800 p-4 text-white text-center">
+          <h1 className="text-2xl font-bold tracking-wider">HANGMAN MVP</h1>
+          <p className="text-slate-400 text-sm">Guess the word before lives run out</p>
+        </div>
+
+        <div className="p-6">
+          
+          {/* MVP Feature: Status Display (Text Based) */}
+          <div className="flex justify-between items-center mb-6 text-lg font-medium">
+            <div className="bg-slate-100 px-4 py-2 rounded-lg">
+              Attempts Left: <span className={`${remainingLives < 3 ? 'text-red-600' : 'text-blue-600'} font-bold`}>{remainingLives}</span>
+            </div>
+            <div className="bg-slate-100 px-4 py-2 rounded-lg">
+              Wrong: {wrongGuesses}
+            </div>
+          </div>
+
+          {/* Game Status Messages */}
+          {gameStatus !== 'playing' && (
+            <div className={`text-center p-3 mb-4 rounded-lg font-bold ${gameStatus === 'won' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+              {gameStatus === 'won' ? '🎉 YOU WON! All letters revealed.' : '💀 GAME OVER! The word was revealed.'}
+            </div>
+          )}
+
+          {/* The Word */}
+          {renderWord()}
+
+          {/* MVP Feature: Player Input (Visual Keyboard) */}
+          <div className="grid grid-cols-7 gap-2 mt-8">
+            {"ABCDEFGHIJKLMNOPQRSTUVWXYZ".split('').map((letter) => {
+              const isGuessed = guessedLetters.has(letter);
+              const isCorrect = targetWord.includes(letter);
+              
+              let btnClass = "bg-white border-2 border-slate-200 hover:border-slate-400 text-slate-700"; // Default
+              
+              if (isGuessed) {
+                if (isCorrect) {
+                  btnClass = "bg-green-500 border-green-600 text-white";
+                } else {
+                  btnClass = "bg-slate-300 border-slate-300 text-slate-500 opacity-50";
+                }
+              }
+
+              return (
+                <button
+                  key={letter}
+                  disabled={isGuessed || gameStatus !== "playing"}
+                  onClick={() => handleGuess(letter)}
+                  className={`
+                    h-10 sm:h-12 text-sm sm:text-lg font-bold rounded transition-all duration-150
+                    ${btnClass}
+                  `}
+                >
+                  {letter}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Reset Action */}
+          {gameStatus !== 'playing' && (
+            <button 
+              onClick={startNewGame}
+              className="w-full mt-8 bg-slate-800 text-white py-3 rounded-lg font-bold hover:bg-slate-700 transition-colors shadow-lg"
+            >
+              Play Again
+            </button>
+          )}
+
+        </div>
+      </div>
+    </div>
+  );
+}
